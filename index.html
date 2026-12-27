@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>The Incredible Machine in DOSBox</title>
+<meta name="claude:search" content="A DOSBox emulator page set up to run the 1993 DOS puzzle game The Incredible Machine in a browser. You open your own zip of the game, then play with mouse, touch or keyboard. Teal retro workbench look with a computer screen and on-screen keys. A js-dos style browser DOS player.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#0d4f55;--deep:#083a3f;--case:#ece0c4;--case2:#cdbd99;--ink:#fbf4e2;--dark:#22200f;--red:#d63a22}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+button{font:600 16px/1.1 Barlow,system-ui,sans-serif;min-height:46px;padding:8px 14px;border:0;border-radius:8px;background:var(--case);color:var(--dark);box-shadow:0 3px 0 var(--case2);touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer}
+button:active,button.down,button[aria-pressed=true]{transform:translateY(2px);box-shadow:none;background:#fff}
+button[aria-pressed=true]{background:var(--red);color:#fff}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&display=swap"></head><body>
+<style>
+main{max-width:1100px;margin:auto;padding:14px 16px 28px}
+h1{font-size:clamp(20px,3.4vw,32px);line-height:1.05;margin:0 0 12px;font-weight:700}
+#case{background:var(--case);border-radius:16px;padding:clamp(8px,2vw,22px);box-shadow:0 8px 0 var(--case2);width:min(100%,calc((100dvh - 210px)*4/3));min-width:min(100%,320px);margin:auto}
+#screen{position:relative;aspect-ratio:4/3;background:#000;border-radius:6px;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;touch-action:none;cursor:none;outline-offset:-3px}
+#start{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:16px;background:var(--deep)}
+#start p{margin:0;max-width:40ch}
+#start button{background:var(--red);color:#fff;box-shadow:0 3px 0 #8d2210;font-size:18px;padding:12px 22px}
+#start.drag{background:#0b6a72}
+#pads{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:24px auto 0;max-width:760px}
+#note{min-height:1.5em;text-align:center;margin:14px 0 0}
+#help{max-width:760px;margin:20px auto 0}
+#help summary{min-height:44px;padding:10px 0;font-weight:600;cursor:pointer}
+#help ul{margin:0 0 14px;padding-inline-start:1.2em}
+#help a{color:inherit}
+#kb{position:fixed;bottom:0;left:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px}
+body.full{overflow:hidden}
+body.full #stage{position:fixed;inset:0;z-index:5;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center}
+body.full #case{background:none;box-shadow:none;padding:0;border-radius:0;width:min(100vw,calc((100dvh - 70px)*4/3))}
+body.full #pads{margin:8px 0 0;flex-wrap:nowrap;overflow-x:auto;justify-content:safe center;max-width:100vw;padding:0 8px 4px}
+body.full #pads button{flex:none}
+@media (orientation:landscape) and (max-height:500px){
+ body.full #stage{flex-direction:row;gap:8px}
+ body.full #case{width:min(calc(100vw - 176px),calc(100dvh*4/3));flex:none}
+ body.full #pads{width:160px;flex-wrap:wrap;overflow:auto;max-height:100dvh;margin:0;gap:6px;padding:4px}
+ body.full #pads button{min-height:44px;padding:4px 10px}
+}
+</style>
+<main>
+<h1>The Incredible Machine</h1>
+<div id="stage">
+ <div id="case"><div id="screen">
+  <canvas id="view" width="640" height="400" tabindex="0" aria-label="Game screen"></canvas>
+  <div id="start"><p id="msg">Loading…</p><button id="go" hidden></button><button id="open">Open the game zip</button></div>
+ </div></div>
+ <div id="pads" hidden>
+  <button id="mode" aria-pressed="false">Trackpad</button>
+  <button data-mouse="0">Click</button>
+  <button data-mouse="1">Right click</button>
+  <button data-key="256">Esc</button>
+  <button data-key="257">Enter</button>
+  <button data-key="88" aria-label="Flip, X key">Flip X</button>
+  <button data-key="89" aria-label="Flip, Y key">Flip Y</button>
+  <button data-key="61" aria-label="Bigger, plus key">Size +</button>
+  <button data-key="45" aria-label="Smaller, minus key">Size −</button>
+  <button id="type">Keyboard</button>
+  <button id="sound" aria-pressed="false">Mute</button>
+  <button id="full">Fill screen</button>
+ </div>
+</div>
+<p id="note" role="status"></p>
+<details id="help"><summary>Controls and saved games</summary>
+<ul>
+<li>Mouse: move and click on the screen as usual. All keyboard keys go to the game once you click the screen.</li>
+<li>Touch: tap to click, or slide a finger to move the pointer without clicking. Turn on Trackpad for fine placement: slide anywhere to nudge the pointer, tap to click.</li>
+<li>Keyboard opens your phone’s keyboard, for typing level passwords.</li>
+<li>Your zip and saved machines stay in this browser, on this device only.</li>
+</ul>
+<button id="forget">Remove the game and saves from this browser</button>
+<p>Runs on DOSBox through the <a href="https://github.com/caiiiycuk/js-dos">js-dos emulators</a> package (GPL-2.0). No game files are included in this page.</p>
+</details>
+<input id="file" type="file" accept=".zip,application/zip" hidden>
+<input id="kb" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type into the game" tabindex="-1">
+</main>
+<script src="emulators.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i), view=$('view'), ctx=view.getContext('2d');
+const DB='tim-dosbox';
+let ci=null, zip=null, saves=null, audio=null, muted=false, trackpad=false, running=false;
+
+/* ---- browser storage: the zip and the changed files ---- */
+const db=()=>new Promise((ok,no)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function kv(mode,fn){const d=await db();try{return await new Promise((ok,no)=>{const t=d.transaction('kv',mode),q=fn(t.objectStore('kv'));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)})}finally{d.close()}}
+const load=k=>kv('readonly',s=>s.get(k)).catch(()=>null);
+const store=(k,v)=>kv('readwrite',s=>s.put(v,k));
+
+/* ---- unzip: put the folder that holds TIM.EXE at C:\ ---- */
+async function unzip(u8){
+ const v=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);let e=u8.length-22;
+ while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;
+ if(e<0)throw Error('That file is not a zip.');
+ let p=v.getUint32(e+16,true);const out=[];
+ for(let n=v.getUint16(e+10,true);n--;){
+  const how=v.getUint16(p+10,true),size=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),at=v.getUint32(p+42,true);
+  const name=new TextDecoder().decode(u8.subarray(p+46,p+46+nl)).replace(/\\/g,'/');
+  p+=46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true);
+  if(name.endsWith('/'))continue;
+  const s=at+30+v.getUint16(at+26,true)+v.getUint16(at+28,true);let data=u8.slice(s,s+size);
+  if(how===8)data=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  else if(how)throw Error('This zip uses a compression the page cannot read.');
+  out.push({path:name,contents:data});
+ }
+ const exe=out.find(f=>/(^|\/)tim\.exe$/i.test(f.path));
+ if(!exe)throw Error('No TIM.EXE in that zip. Pick the zip of The Incredible Machine.');
+ const dir=exe.path.slice(0,-7);
+ return out.filter(f=>f.path.startsWith(dir)).map(f=>({path:f.path.slice(dir.length),contents:f.contents}));
+}
+
+const CONF=`[sdl]
+autolock=false
+[dosbox]
+machine=svga_s3
+memsize=16
+[cpu]
+core=auto
+cputype=auto
+cycles=fixed 12000
+[mixer]
+nosound=false
+rate=44100
+[sblaster]
+sbtype=sb16
+sbbase=220
+irq=7
+dma=1
+oplmode=auto
+[speaker]
+pcspeaker=true
+[dos]
+xms=true
+ems=true
+umb=true
+[autoexec]
+@echo off
+mount c .
+c:
+TIM.EXE
+exit
+`;
+
+/* ---- run ---- */
+function say(t){$('msg').textContent=t}
+function sound(rate){
+ let next=0;
+ return s=>{
+  if(!audio||muted||audio.state!=='running')return;
+  const b=audio.createBuffer(1,s.length,rate);b.getChannelData(0).set(s);
+  const n=audio.createBufferSource();n.buffer=b;n.connect(audio.destination);
+  const now=audio.currentTime;
+  if(next<now)next=now+.06; else if(next>now+.35)return;
+  n.start(next);next+=b.duration;
+ };
+}
+async function run(){
+ if(running)return;running=true;
+ try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch{}
+ $('go').hidden=$('open').hidden=true;say('Starting DOSBox…');
+ try{
+  const files=await unzip(zip);
+  /* the game's own setup writes 02 02 00 for VGA + Sound Blaster; zips often carry 02 00 fe, PC speaker */
+  const cfg=files.find(f=>/^resource\.cfg$/i.test(f.path));
+  if(cfg&&cfg.contents[0]===2&&cfg.contents[1]===0)cfg.contents=new Uint8Array([2,2,0]);
+  const init=[{dosboxConf:CONF,jsdosConf:{version:'8'}},...files,...(saves?[saves]:[])];
+  emulators.pathPrefix=new URL('.',document.querySelector('script[src]').src).href;
+  try{ci=await emulators.dosboxWorker(init)}
+  catch(e){console.warn('worker failed, running on the page',e);ci=await emulators.dosboxDirect(init)}
+  let img=null;
+  const size=(w,h)=>{view.width=w;view.height=h;img=ctx.createImageData(w,h);img.data.fill(255)};
+  size(ci.width()||640,ci.height()||400);
+  const ev=ci.events();
+  ev.onFrameSize(size);
+  ev.onFrame((rgb,rgba)=>{
+   const d=img.data;
+   if(rgb){for(let i=0,j=0;j<d.length&&i<rgb.length;i+=3,j+=4){d[j]=rgb[i];d[j+1]=rgb[i+1];d[j+2]=rgb[i+2]}}
+   else if(rgba){for(let j=0;j<d.length&&j<rgba.length;j+=4){d[j]=rgba[j];d[j+1]=rgba[j+1];d[j+2]=rgba[j+2]}}
+   else return;
+   ctx.putImageData(img,0,0);
+  });
+  ev.onSoundPush(sound(ci.soundFrequency()||44100));
+  ev.onExit(ended);
+  $('start').hidden=true;$('pads').hidden=false;view.focus({preventScroll:true});
+ }catch(e){console.error(e);running=false;ci=null;say('Could not start: '+(e.message||e));ready(true)}
+}
+async function save(){
+ if(!ci)return;
+ try{const c=await ci.persist(true);if(c&&c.length){saves=c;await store('saves',c)}}
+ catch(e){console.warn('save failed',e)}
+}
+setInterval(save,60000);
+async function ended(){
+ if(!ci)return;const old=ci;await save();ci=null;running=false;
+ try{await old.exit()}catch{}
+ document.body.classList.remove('full');$('full').textContent='Fill screen';
+ $('start').hidden=false;$('pads').hidden=true;say('You left the game.');ready(true);
+}
+function ready(keep){
+ $('go').hidden=!zip;$('go').textContent='Play';
+ $('open').hidden=!!zip;
+ if(!keep)say(zip?'Your game is ready.':'Pick your zip of The Incredible Machine for DOS. It stays on this device.');
+}
+async function take(f){
+ if(!f||running)return;
+ try{const u=new Uint8Array(await f.arrayBuffer());await unzip(u);zip=u;
+  try{await store('zip',u)}catch{$('note').textContent='This browser will not keep the zip, so you will need to open it again next time.'}
+  run();
+ }catch(e){say(e.message);ready(true)}
+}
+$('open').onclick=()=>{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch{}$('file').click()};
+$('file').onchange=e=>{take(e.target.files[0]);e.target.value=''};
+$('go').onclick=run;
+addEventListener('dragover',e=>{e.preventDefault();$('start').classList.add('drag')});
+addEventListener('dragleave',()=>$('start').classList.remove('drag'));
+addEventListener('drop',e=>{e.preventDefault();$('start').classList.remove('drag');take(e.dataTransfer.files[0])});
+document.addEventListener('visibilitychange',async()=>{
+ if(!ci)return;
+ if(document.hidden){releaseAll();await save();if(document.hidden){ci?.pause();audio?.suspend()}}
+ else{ci.resume();audio?.resume()}
+});
+let sure=0;
+$('forget').onclick=async()=>{
+ if(Date.now()-sure>4000){sure=Date.now();$('note').textContent='Press again to delete the game and your saved machines here.';return}
+ const old=ci;ci=null;running=false;zip=saves=null;
+ try{await kv('readwrite',s=>s.clear())}catch{}
+ try{await old?.exit()}catch{}
+ $('note').textContent='Removed.';$('start').hidden=false;$('pads').hidden=true;ready();
+};
+
+/* ---- pointer ---- */
+let x=.5,y=.5,held=null;
+const clamp=n=>Math.min(1,Math.max(0,n));
+const move=(a,b)=>{x=clamp(a);y=clamp(b);ci?.sendMouseMotion(x,y)};
+const click=b=>{const c=ci;c?.sendMouseButton(b,true);setTimeout(()=>c?.sendMouseButton(b,false),90)};
+const at=e=>{const r=view.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
+view.addEventListener('pointerdown',e=>{
+ if(!ci)return;e.preventDefault();view.focus({preventScroll:true});view.setPointerCapture(e.pointerId);audio?.resume();
+ if(e.pointerType==='mouse'){move(...at(e));ci.sendMouseButton(e.button===2?1:0,true);return}
+ if(held)return;
+ held={id:e.pointerId,cx:e.clientX,cy:e.clientY,far:0,t:Date.now()};
+ if(!trackpad)move(...at(e));
+});
+view.addEventListener('pointermove',e=>{
+ if(!ci)return;
+ if(e.pointerType==='mouse'){move(...at(e));return}
+ if(!held||held.id!==e.pointerId)return;
+ const dx=e.clientX-held.cx,dy=e.clientY-held.cy;held.far+=Math.abs(dx)+Math.abs(dy);held.cx=e.clientX;held.cy=e.clientY;
+ if(trackpad){const r=view.getBoundingClientRect();move(x+dx/r.width*.8,y+dy/r.height*.8)}
+ else move(...at(e));
+});
+view.addEventListener('pointerup',e=>{
+ if(!ci)return;
+ if(e.pointerType==='mouse'){ci.sendMouseButton(e.button===2?1:0,false);return}
+ if(held?.id!==e.pointerId)return;
+ if(held.far<12&&Date.now()-held.t<600)setTimeout(click,40,0);
+ held=null;
+});
+view.addEventListener('pointercancel',()=>{held=null});
+view.addEventListener('contextmenu',e=>e.preventDefault());
+
+/* ---- keys (codes follow the emulator's GLFW table) ---- */
+const K={Escape:256,Enter:257,NumpadEnter:335,Tab:258,Backspace:259,Insert:260,Delete:261,ArrowRight:262,ArrowLeft:263,ArrowDown:264,ArrowUp:265,PageUp:266,PageDown:267,Home:268,End:269,ShiftLeft:340,ControlLeft:341,AltLeft:342,ShiftRight:344,ControlRight:345,AltRight:346,Space:32,Quote:39,Comma:44,Minus:45,Period:46,Slash:47,Semicolon:59,Equal:61,BracketLeft:91,Backslash:92,BracketRight:93,Backquote:96,NumpadAdd:334,NumpadSubtract:333};
+const code=c=>K[c]??(/^Key[A-Z]$/.test(c)?c.charCodeAt(3):/^Digit\d$/.test(c)?c.charCodeAt(5):/^Numpad\d$/.test(c)?320+ +c[6]:/^F\d+$/.test(c)?289+ +c.slice(1):0);
+const down=new Set();
+const key=(k,on)=>{on?down.add(k):down.delete(k);ci?.sendKeyEvent(k,on)};
+function releaseAll(){for(const k of [...down])key(k,false)}
+view.addEventListener('keydown',e=>{const k=code(e.code);if(!k||!ci||e.metaKey)return;e.preventDefault();if(!e.repeat)key(k,true)});
+view.addEventListener('keyup',e=>{const k=code(e.code);if(k&&ci){e.preventDefault();key(k,false)}});
+view.addEventListener('blur',releaseAll);
+const tap=k=>{const c=ci;c?.sendKeyEvent(k,true);setTimeout(()=>c?.sendKeyEvent(k,false),70)};
+for(const b of document.querySelectorAll('[data-key],[data-mouse]')){
+ const k=b.dataset.key,m=b.dataset.mouse;let on=false;
+ const set=v=>{if(on===v)return;on=v;b.classList.toggle('down',v);k?ci?.sendKeyEvent(+k,v):ci?.sendMouseButton(+m,v)};
+ b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);set(true)});
+ for(const t of['pointerup','pointercancel'])b.addEventListener(t,()=>setTimeout(set,70,false));
+ b.addEventListener('contextmenu',e=>e.preventDefault());
+ b.addEventListener('click',e=>{if(e.detail===0)k?tap(+k):click(+m)});
+}
+/* phone keyboard: a sentinel character lets Backspace be seen */
+const kb=$('kb'),wipe=()=>{kb.value='.';try{kb.setSelectionRange(1,1)}catch{}};
+$('type').onclick=()=>{wipe();kb.focus({preventScroll:true})};
+const queue=[];let busy=false;
+function pump(){if(busy||!queue.length)return;busy=true;tap(queue.shift());setTimeout(()=>{busy=false;pump()},140)}
+kb.addEventListener('input',()=>{
+ if(!kb.value)queue.push(259);
+ else for(const ch of kb.value.slice(1).toUpperCase()){const c=ch.charCodeAt(0);if(/[A-Z0-9 \-=.,\/]/.test(ch))queue.push(c)}
+ wipe();pump();
+});
+kb.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();queue.push(257);pump();kb.blur()}});
+
+$('mode').onclick=e=>{trackpad=!trackpad;e.currentTarget.setAttribute('aria-pressed',trackpad)};
+$('sound').onclick=e=>{muted=!muted;e.currentTarget.setAttribute('aria-pressed',muted);e.currentTarget.textContent=muted?'Muted':'Mute'};
+$('full').onclick=async e=>{
+ const on=document.body.classList.toggle('full');e.currentTarget.textContent=on?'Exit full':'Fill screen';
+ try{on?await document.documentElement.requestFullscreen?.():document.fullscreenElement&&await document.exitFullscreen()}catch{}
+};
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement){document.body.classList.remove('full');$('full').textContent='Fill screen'}});
+
+(async()=>{zip=await load('zip');saves=await load('saves');if(zip)zip=new Uint8Array(zip);ready()})();
+}
+</script>
+</body></html>
